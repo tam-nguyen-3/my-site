@@ -1,15 +1,17 @@
 ---
 title: Paper Research Agent
-brief: A local command-line assistant for finding and studying academic papers. It can search arXiv, read PDFs, follow citations, and look for supporting code.
-order: 2
-tags: [CLI, LLM tools, arXiv, PDF analysis]
+brief: A local research assistant that searches academic literature, reads papers, follows citation trails, and builds source-grounded answers in a streaming chat.
+order: 3
+tags: [Python, Streamlit, LLM tools, arXiv]
 image: ../../assets/projects/paper-research-agent/cover.png
-imageAlt: Paper Research interface with research settings and a research question prompt
+imageAlt: Paper Research chat with model settings and a prompt for asking research questions
 links:
   - label: GitHub
     href: https://github.com/tam-nguyen-3/paper-agent
 ---
 
-Give the agent a research question and it can choose among focused tools to search papers, read an arXiv PDF page by page, trace references or later citations, and optionally search the web for related resources.
+Paper Research Agent turns an open-ended question into an iterative research workflow. The model decides when to search arXiv, read page-addressable text from a PDF, trace references or later citations through Semantic Scholar, and use optional web search to find supporting code and project pages. Its final response distinguishes sourced evidence from interpretation and cites specific paper versions and PDF pages.
 
-{/* Add the main implementation choices and one challenge or lesson as the project develops. */}
+I built both a command-line workflow and a local Streamlit chat. The chat streams the answer, shows each tool call with its status and result preview, and retains context for follow-up questions within a conversation. Research artifacts are cached in a shared workspace, so the agent can inspect full extracted text without pushing an entire paper into the model context on every turn.
+
+The implementation separates model-facing LangChain tools from provider integrations and multi-step services. That boundary keeps arXiv retrieval, PDF extraction, citation lookup, and Tavily search independently testable while letting the agent combine them dynamically. It also makes partial coverage explicit: the interface surfaces missing credentials, provider errors, and incomplete citation data instead of quietly presenting a confident but under-sourced answer.
