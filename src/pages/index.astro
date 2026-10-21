@@ -3,6 +3,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import SocialLinks from '../components/SocialLinks.astro';
 import ProjectItem from '../components/ProjectItem.astro';
 import ExperienceItem from '../components/ExperienceItem.astro';
+import ProjectDialogs from '../components/ProjectDialogs.astro';
 import { site } from '../data/site';
 import { getCollection } from 'astro:content';
 import { experience } from '../data/experience';
@@ -18,8 +19,9 @@ const projects = (await getCollection('projects'))
   <!-- Hero -->
   <section class="hero">
     <h1 class="name">{site.name}</h1>
-    <p class="tagline">{site.tagline}</p>
-    <p class="subtitle">{site.subtitle}</p>
+    <p class="lede">
+      {site.tagline} <span class="lede-rest">{site.subtitle}</span>
+    </p>
     <div class="hero-socials"><SocialLinks /></div>
   </section>
 
@@ -55,6 +57,7 @@ const projects = (await getCollection('projects'))
       {projects.map((project) => <ProjectItem project={project} />)}
     </div>
   </section>
+  <ProjectDialogs projects={projects} />
 
   <!-- Education -->
   <section class="block">
@@ -73,20 +76,24 @@ const projects = (await getCollection('projects'))
     padding-top: clamp(2.5rem, 8vw, 4.5rem);
     padding-bottom: var(--section-gap);
   }
+  /* The one loud moment on the site: Fraunces at display optical size,
+     softened and with its "wonky" alternates on. */
   .name {
-    font-size: var(--fs-display);
-    font-weight: 420;
+    font-size: var(--fs-hero);
+    font-weight: 380;
+    line-height: 0.95;
+    letter-spacing: -0.035em;
+    font-variation-settings: 'opsz' 144, 'SOFT' 100, 'WONK' 1;
   }
-  .tagline {
-    margin-top: 1.1rem;
-    font-size: 1.2rem;
-    font-weight: 500;
+  .lede {
+    margin-top: 1.4rem;
+    max-width: 40ch;
+    font-family: var(--font-serif);
+    font-size: clamp(1.2rem, 2.4vw, 1.4rem);
+    line-height: 1.45;
+    font-variation-settings: 'opsz' 24, 'SOFT' 50;
   }
-  .subtitle {
-    margin-top: 0.5rem;
-    color: var(--muted);
-    max-width: 48ch;
-  }
+  .lede-rest { color: var(--muted); }
   .hero-socials { margin-top: 1.6rem; }
 
   .block {

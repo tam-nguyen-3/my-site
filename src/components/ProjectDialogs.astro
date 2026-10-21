@@ -1,0 +1,219 @@
+---
+import { render, type CollectionEntry } from 'astro:content';
+import ProjectMedia from './ProjectMedia.astro';
+
+interface Props {
+  projects: CollectionEntry<'projects'>[];
+}
+
+const { projects } = Astro.props;
+const projectDetails = await Promise.all(
+  projects.map(async (project) => ({
+    project,
+    Content: (await render(project)).Content,
+  }))
+);
+---
+
+{
+  projectDetails.map(({ project, Content }) => (
+    <dialog id={`project-dialog-${project.id}`} class="project-dialog" aria-labelledby={`dialog-title-${project.id}`}>
+      <div class="dialog-toolbar">
+        <button class="dialog-close" type="button" aria-label={`Close ${project.data.title} details`} data-dialog-close>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+            <path d="M5 5 19 19M19 5 5 19" />
+          </svg>
+        </button>
+      </div>
+      <ProjectMedia project={project} />
+      <div class="dialog-content">
+        <h2 id={`dialog-title-${project.id}`} class="dialog-title">{project.data.title}</h2>
+        <p class="dialog-brief">{project.data.brief}</p>
+        <div class="dialog-links" aria-label={`${project.data.title} links`}>
+          {project.data.links.map((link) => (
+            <a href={link.href} target="_blank" rel="noopener noreferrer" class="link">
+              {link.label}<span aria-hidden="true"> ↗</span>
+            </a>
+          ))}
+        </div>
+        <div class="tags" aria-label="Main technologies">
+          {project.data.tags.map((tag) => <span class="pill">{tag}</span>)}
+        </div>
+        <div class="detail-body prose"><Content /></div>
+      </div>
+    </dialog>
+  ))
+}
+
+<script>
+  // Each dialog is addressable as <page>#<id>: the hash opens it, closing clears it,
+  // and the back button closes a dialog that was opened by clicking a trigger.
+  // Triggers are any [data-project-trigger] element — buttons on /projects, links on home.
+  const triggers = document.querySelectorAll<HTMLElement>('[data-project-trigger]');
+  const dialogs = document.querySelectorAll<HTMLDialogElement>('.project-dialog');
+  let activeTrigger: HTMLElement | null = null;
+  // True when opening the dialog pushed a history entry that closing should pop.
+  let pushedEntry = false;
+
+  const dialogFor = (id: string) => {
+    const dialog = document.getElementById(`project-dialog-${id}`);
+    return dialog instanceof HTMLDialogElement ? dialog : null;
+  };
+
+  const openDialog = (dialog: HTMLDialogElement) => {
+    if (dialog.open) return;
+    document.querySelectorAll<HTMLDialogElement>('.project-dialog[open]').forEach((d) => d.close());
+    dialog.showModal();
+    document.documentElement.classList.add('project-dialog-open');
+    dialog.querySelector<HTMLButtonElement>('[data-dialog-close]')?.focus();
+  };
+
+  const syncWithHash = () => {
+    const id = decodeURIComponent(location.hash.slice(1));
+    const target = id ? dialogFor(id) : null;
+    if (target) {
+      activeTrigger ??= document.querySelector<HTMLElement>(
+        `[data-project-trigger="${CSS.escape(id)}"]`
+      );
+      openDialog(target);
+    } else {
+      document.querySelectorAll<HTMLDialogElement>('.project-dialog[open]').forEach((d) => d.close());
+    }
+  };
+
+  triggers.forEach((trigger) => {
+    trigger.addEventListener('click', (event) => {
+      // Let modified clicks on links (new tab/window) follow the href.
+      if (trigger instanceof HTMLAnchorElement &&
+        (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)) return;
+
+      const id = trigger.dataset.projectTrigger!;
+      const dialog = dialogFor(id);
+      if (!dialog) return;
+
+      event.preventDefault();
+      activeTrigger = trigger;
+      history.pushState(null, '', `#${id}`);
+      pushedEntry = true;
+      openDialog(dialog);
+    });
+  });
+
+  window.addEventListener('popstate', () => {
+    pushedEntry = false;
+    syncWithHash();
+  });
+  syncWithHash();
+
+  dialogs.forEach((dialog) => {
+    dialog.querySelector<HTMLButtonElement>('[data-dialog-close]')?.addEventListener('click', () => {
+      dialog.close();
+    });
+
+    dialog.addEventListener('click', (event) => {
+      if (event.target !== dialog) return;
+      const bounds = dialog.getBoundingClientRect();
+      const outside = event.clientX < bounds.left || event.clientX > bounds.right ||
+        event.clientY < bounds.top || event.clientY > bounds.bottom;
+      if (outside) dialog.close();
+    });
+
+    dialog.addEventListener('close', () => {
+      document.documentElement.classList.remove('project-dialog-open');
+      activeTrigger?.focus();
+      activeTrigger = null;
+
+      // Closed via the UI (not the back button): drop the hash from the URL.
+      if (location.hash === `#${dialog.id.replace('project-dialog-', '')}`) {
+        if (pushedEntry) history.back();
+        else history.replaceState(null, '', location.pathname + location.search);
+      }
+      pushedEntry = false;
+    });
+  });
+</script>
+
+<style>
+  :global(html.project-dialog-open),
+  :global(html.project-dialog-open body) { overflow: hidden; }
+
+  .project-dialog {
+    width: min(var(--measure), calc(100vw - var(--gutter) - var(--gutter)));
+    max-width: none;
+    max-height: calc(100vh - var(--gutter) - var(--gutter));
+    max-height: calc(100dvh - var(--gutter) - var(--gutter));
+    margin: auto;
+    padding: 0;
+    overflow-y: auto;
+    border: 1px solid var(--hairline);
+    border-radius: 4px;
+    background: var(--paper);
+    color: var(--ink);
+  }
+
+  .project-dialog::backdrop { background: var(--dialog-backdrop); }
+
+  .project-dialog[open] { animation: dialog-enter 0.18s ease-out; }
+
+  @keyframes dialog-enter {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .dialog-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    justify-content: flex-end;
+    padding: 0.5rem;
+    background: var(--paper);
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .dialog-close {
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    color: var(--muted);
+  }
+
+  .dialog-close:hover { color: var(--accent); }
+
+  .dialog-content { padding: 1.5rem clamp(1.25rem, 4vw, 2rem) 2rem; }
+
+  .dialog-title { font-size: var(--fs-title); }
+
+  .dialog-brief {
+    margin-top: 0.8rem;
+    color: var(--muted);
+  }
+
+  .dialog-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1.2rem;
+    margin-top: 1.1rem;
+    font-size: 0.9rem;
+  }
+
+  .dialog-links a { overflow-wrap: anywhere; }
+
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-top: 1rem;
+  }
+
+  .detail-body {
+    margin-top: 1.5rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--hairline);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .project-dialog[open] { animation: none; }
+  }
+</style>

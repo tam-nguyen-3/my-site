@@ -33,10 +33,10 @@ Content comes from two distinct sources — know which one you're editing:
    by pages. Pages import these and `.map()` over them; there is no CMS or fetch.
    - `site.ts` — name/title, taglines, nav, hero social icons, footer links, education.
      Exports the `site` object plus `LinkItem`/`NavItem`/`Education` types. Note `site.name`
-     is the casual wordmark ("hi, Tam here"); `site.title` is the formal name used for `<title>`.
+     is the casual home-page hero headline ("hi, Tam here"); `site.title` ("Tam Nguyen") is the
+     header wordmark, footer name, and `<title>`.
    - `experience.ts` — home-page experience timeline (`ExperienceItem[]`). Only items with
-     `featured: true` are shown. `logo` is a path under `public/logos/`; omit it to get an
-     initials monogram.
+     `featured: true` are shown. Entries are text-only (no logos).
    - `skills.ts` — skill groups rendered as pills beside the experience timeline.
 
 2. **MDX content collections**, defined in `src/content.config.ts` via the `glob()` loader + Zod
@@ -51,8 +51,10 @@ Content comes from two distinct sources — know which one you're editing:
      ascending), `tags`, optional `image` + `imageAlt` (alt is required when an image is set;
      covers live in `src/assets/projects/<name>/`), and `links` (first link is the primary one).
      The MDX body is the long-form write-up. The home page shows the first four by `order`;
-     `/projects` shows all of them as cards, each opening a `<dialog>` with the rendered body.
-     Dialogs are deep-linkable via `/projects#<id>` (the hash opens the dialog; closing clears it).
+     `/projects` shows all of them as cards. On both pages a card opens a `<dialog>` with the
+     rendered body, provided by `components/ProjectDialogs.astro` (markup, open/close/history
+     script, styles); any element with `data-project-trigger="<id>"` opens it. Dialogs are
+     deep-linkable via `#<id>` on either page (the hash opens the dialog; closing clears it).
 
 **Layouts** (`src/layouts/`): `BaseLayout.astro` owns `<head>` (meta/OG, font imports, canonical,
 RSS link) and renders `Header`/`Footer` around a `<main class="container">` slot. `PostLayout.astro`
@@ -69,16 +71,22 @@ set by an **inline `is:inline` script in `BaseLayout`'s `<head>`** (reads `local
 
 - **Fonts:** Fraunces (serif, all headings/wordmark via `--font-serif`) + IBM Plex Sans (sans body,
   `--font-sans`), self-hosted through `@fontsource-variable/*`, imported once in `BaseLayout`.
+  Fraunces is the full-axis build (`full.css`) so the hero can use `opsz`/`SOFT`/`WONK` —
+  the home hero is the site's one loud typographic moment; keep everything else quiet.
+- **Dark theme is plum-tinted** (`--paper: #17131a`), derived from the accent — not neutral
+  near-black. Text tokens (`--ink`/`--muted`/`--faint`) all clear WCAG AA on `--paper` in both
+  themes; check contrast if you change them.
 - **Accent (`--accent`, a soft pink) is used sparingly** — active-nav underline, link hover, small
   arrows, blockquote rule. Never as a background fill. Inline links stay ink-colored with a pink
   underline (`--accent-quiet`), going full pink only on hover (see `.prose a` / `.link` in
   `global.css`). Preserve this restraint when adding UI.
 - **Spacing is deliberately compact** (`--section-gap`, `--stack`); avoid reintroducing large
   empty vertical stretches.
-- Uppercase tracked labels (dates, tags) use the `.meta` class; tag chips use `.pill`.
+- Small secondary labels (dates, tag lists, group names) use `.meta` — **sentence case, no
+  tracking**. Don't reintroduce uppercase labels, `·`-joined lists (join tags with `, `),
+  or text arrows like "Read →". `.pill` chips are reserved for the skills list and dialogs.
 
 ## Before deploying
 
 1. Confirm the production domain in `astro.config.mjs` (`site:`) — drives RSS/sitemap/canonical URLs.
 2. Replace `public/resume.pdf` (currently a generated placeholder).
-3. Replace the placeholder logos in `public/logos/` referenced from `experience.ts`.

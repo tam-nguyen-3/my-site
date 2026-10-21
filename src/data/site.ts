@@ -24,7 +24,7 @@ export const site = {
   name: 'hi, Tam here',
   // Used for <title>, meta description, RSS, and OpenGraph.
   title: 'Tam Nguyen',
-  tagline: 'i\'m a cs senior at Minerva University. ',
+  tagline: 'i\'m a cs senior at Minerva University.',
   subtitle:
     'you can find me claude\'ing, coffee-hopping, philosophizing, or reading something on my kindle!',
 
@@ -55,7 +55,7 @@ export const site = {
 
   education: {
     school: 'Minerva University',
-    detail: 'B.S. Computer Science · Expected 2026',
+    detail: 'B.S. Computer Science · Expected 2027',
   } satisfies Education,
 };
 

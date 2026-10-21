@@ -9,7 +9,7 @@ const isActive = (href: string) =>
 
 <header class="site-header">
   <div class="container bar">
-    <a href="/" class="wordmark">{site.name}</a>
+    <a href="/" class="wordmark">{site.title}</a>
     <nav class="nav" aria-label="Primary">
       {
         site.nav.map((item) => (
@@ -43,6 +43,7 @@ const isActive = (href: string) =>
     font-size: 1.15rem;
     font-weight: 500;
     letter-spacing: -0.01em;
+    white-space: nowrap;
     text-decoration: none;
     color: var(--ink);
   }
