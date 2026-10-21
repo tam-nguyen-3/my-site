@@ -1,0 +1,17 @@
+---
+title: Minerva HC Agent
+brief: An LLM agent that explains, compares, and suggests Minerva's HCs by reading the full description docs, with every answer citing the HCs it used.
+order: 5
+tags: [Python, OpenAI, LLM agents, Slack]
+image: ../../assets/projects/minerva-hc/cover.png
+imageAlt: Slack thread where HC-bot replies that an unknown HC is not in the catalog and asks a clarifying question
+links:
+  - label: GitHub
+    href: https://github.com/tam-nguyen-3/minerva-hc
+---
+
+Minerva HC Agent answers questions about Minerva's Habits of Mind and Foundational Concepts. It can explain a single HC, compare two, suggest HCs that fit a situation, and say plainly when the HC descriptions don't cover a question before giving a clearly labelled general answer.
+
+The corpus is small (76 docs of roughly 3k tokens each), so most questions are really a routing problem: which HC is this about? Instead of chunking and vector search, the agent gets a one-line-per-HC catalog in its system prompt, reads the whole docs it picks through a sandboxed `read_file` tool, and finishes with a structured answer that lists its cited HCs. The code then checks that every cited HC was actually read.
+
+There is no vector database or agent framework, just a plain Python loop over the OpenAI Responses API. Domain knowledge lives in a skill file, so new domains can be added as new skill folders. The agent runs from a CLI or as a Slack bot that replies in threads, and an eval harness tracks routing recall, status match, tokens, and latency across dev and holdout question sets.
