@@ -5,8 +5,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 A personal website / blog for Tam Nguyen, built with **Astro** (static output). Editorial,
-typography-forward design with a light/dark theme. Deploys to **Cloudflare Pages** — no SSR
-adapter; Cloudflare just serves the built `dist/`.
+typography-forward design with a light/dark theme. Deploys to **Cloudflare** as static assets
+(`wrangler.jsonc` points at `./dist`) — no SSR adapter.
 
 ## Commands
 
@@ -25,25 +25,34 @@ adapter; Cloudflare just serves the built `dist/`.
 
 ## Architecture
 
+Pages: `/` (`pages/index.astro`), `/projects`, `/writing`, `/writing/<slug>`, and `/rss.xml`.
+
 Content comes from two distinct sources — know which one you're editing:
 
 1. **Typed data files in `src/data/`** — structured, hand-maintained lists rendered directly
-   by pages. This is the primary "CMS":
-   - `site.ts` — name, taglines, bio blurb, nav, hero social icons, footer links, education.
-     Exports the `site` object plus `LinkItem`/`NavItem`/`Education` types.
-   - `projects.ts` — home-page project list (`Project[]`).
-   - `experience.ts` — about-page work/research list (`ExperienceItem[]`).
+   by pages. Pages import these and `.map()` over them; there is no CMS or fetch.
+   - `site.ts` — name/title, taglines, nav, hero social icons, footer links, education.
+     Exports the `site` object plus `LinkItem`/`NavItem`/`Education` types. Note `site.name`
+     is the casual wordmark ("hi, Tam here"); `site.title` is the formal name used for `<title>`.
+   - `experience.ts` — home-page experience timeline (`ExperienceItem[]`). Only items with
+     `featured: true` are shown. `logo` is a path under `public/logos/`; omit it to get an
+     initials monogram.
+   - `skills.ts` — skill groups rendered as pills beside the experience timeline.
 
-   Pages import these arrays and `.map()` over them; there is no CMS or fetch. Editing content
-   = editing these arrays.
-
-2. **MDX content collection in `src/content/writing/`** — the blog. Defined in
-   `src/content.config.ts` via the `glob()` loader + a Zod schema (`title`, `description`,
-   `pubDate`, `draft`, `tags`). Import `z` from `astro:schema` (not `astro:content`). Posts are
-   read with `getCollection('writing', ({ data }) => !data.draft)` and sorted by `pubDate` desc
-   in three places that must stay consistent: `pages/writing/index.astro`,
-   `pages/writing/[...slug].astro` (which also calls `render()`), and `pages/rss.xml.ts`.
-   Post URLs are `/writing/<entry.id>` where `id` is the filename slug.
+2. **MDX content collections**, defined in `src/content.config.ts` via the `glob()` loader + Zod
+   schemas. Import `z` from `astro:schema` (not `astro:content`). An entry's `id` is its filename
+   slug.
+   - **`writing`** (`src/content/writing/`) — the blog. Schema: `title`, `description`,
+     `pubDate`, `draft`, `tags`. Posts are read with
+     `getCollection('writing', ({ data }) => !data.draft)` and sorted by `pubDate` desc in three
+     places that must stay consistent: `pages/writing/index.astro`, `pages/writing/[...slug].astro`
+     (which also calls `render()`), and `pages/rss.xml.ts`. Post URLs are `/writing/<id>`.
+   - **`projects`** (`src/content/projects/`) — schema: `title`, `brief`, `order` (sort key,
+     ascending), `tags`, optional `image` + `imageAlt` (alt is required when an image is set;
+     covers live in `src/assets/projects/<name>/`), and `links` (first link is the primary one).
+     The MDX body is the long-form write-up. The home page shows the first four by `order`;
+     `/projects` shows all of them as cards, each opening a `<dialog>` with the rendered body.
+     Dialogs are deep-linkable via `/projects#<id>` (the hash opens the dialog; closing clears it).
 
 **Layouts** (`src/layouts/`): `BaseLayout.astro` owns `<head>` (meta/OG, font imports, canonical,
 RSS link) and renders `Header`/`Footer` around a `<main class="container">` slot. `PostLayout.astro`
@@ -58,7 +67,7 @@ set by an **inline `is:inline` script in `BaseLayout`'s `<head>`** (reads `local
 
 ## Design conventions (keep these intact)
 
-- **Fonts:** Fraunces (serif, all headings/wordmark via `--font-serif`) + Inter (sans body,
+- **Fonts:** Fraunces (serif, all headings/wordmark via `--font-serif`) + IBM Plex Sans (sans body,
   `--font-sans`), self-hosted through `@fontsource-variable/*`, imported once in `BaseLayout`.
 - **Accent (`--accent`, a soft pink) is used sparingly** — active-nav underline, link hover, small
   arrows, blockquote rule. Never as a background fill. Inline links stay ink-colored with a pink
@@ -66,10 +75,10 @@ set by an **inline `is:inline` script in `BaseLayout`'s `<head>`** (reads `local
   `global.css`). Preserve this restraint when adding UI.
 - **Spacing is deliberately compact** (`--section-gap`, `--stack`); avoid reintroducing large
   empty vertical stretches.
-- Uppercase tracked labels (dates, tags) use the `.meta` class.
+- Uppercase tracked labels (dates, tags) use the `.meta` class; tag chips use `.pill`.
 
 ## Before deploying
 
-1. Set the real domain in `astro.config.mjs` (`site:`) — drives RSS/sitemap absolute URLs.
+1. Confirm the production domain in `astro.config.mjs` (`site:`) — drives RSS/sitemap/canonical URLs.
 2. Replace `public/resume.pdf` (currently a generated placeholder).
-3. Update social/footer URLs and email in `src/data/site.ts`.
+3. Replace the placeholder logos in `public/logos/` referenced from `experience.ts`.

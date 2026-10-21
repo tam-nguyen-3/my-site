@@ -6,16 +6,15 @@ interface Props {
 }
 
 const { project } = Astro.props;
-const primaryLink = project.data.links[0];
 ---
 
-<a class="project linked" href={primaryLink.href} target="_blank" rel="noopener noreferrer">
+<a class="project linked" href={`/projects#${project.id}`}>
   <div class="head">
     <h3 class="title">{project.data.title}</h3>
     <svg class="arrow" viewBox="0 0 24 24" width="16" height="16" fill="none"
       stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"
       aria-hidden="true">
-      <path d="M7 17 17 7M8 7h9v9" />
+      <path d="M5 12h14M13 6l6 6-6 6" />
     </svg>
   </div>
   <p class="desc">{project.data.brief}</p>
@@ -56,6 +55,6 @@ const primaryLink = project.data.links[0];
   .project.linked:hover .title { color: var(--accent); }
   .project.linked:hover .arrow {
     color: var(--accent);
-    transform: translate(2px, -2px);
+    transform: translateX(3px);
   }
 </style>
