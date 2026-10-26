@@ -1,0 +1,594 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { run, runCases, evalSummary } from '../../data/minerva-hc-run';
+
+// Answer text marks emphasis with **…**; odd segments are bold.
+const segments = (text: string) => text.split('**');
+const fmt = (n: number) => n.toLocaleString('en-US');
+const STEP_COUNT = 6;
+---
+
+<BaseLayout
+  title="Inside a Minerva HC Agent run"
+  description="Step through recorded runs of the Minerva HC Agent: the HCs it routed to, the documents it read, its cited answer, and what the eval measured."
+>
+  <article class="study" data-study>
+    <a href="/projects#minerva-hc" class="action back">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
+        stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M19 12H5M11 18l-6-6 6-6" />
+      </svg>
+      Projects
+    </a>
+
+    <header class="head">
+      <p class="meta">Case study, Minerva HC Agent</p>
+      <h1 class="title">Inside an agent run</h1>
+      <p class="intro">
+        Pick a question and step through what the agent did with it: which HCs it chose from the
+        catalog, which full documents it read, the answer it gave, and what the eval checked
+        afterwards. These are real recorded runs, so nothing here calls a model.
+      </p>
+      <p class="meta">
+        Recorded {run.date} with {run.model}, from <code>{run.file}</code>
+      </p>
+    </header>
+
+    <div class="picker" role="tablist" aria-label="Sample questions">
+      {runCases.map((c, i) => (
+        <button
+          type="button"
+          role="tab"
+          class="tab"
+          id={`tab-${c.slug}`}
+          aria-controls={`case-${c.slug}`}
+          aria-selected={i === 0 ? 'true' : 'false'}
+          tabindex={i === 0 ? 0 : -1}
+          data-tab={c.slug}
+        >
+          <span class="tab-label">{c.label}</span>
+          <span class="tab-question">{c.question}</span>
+        </button>
+      ))}
+    </div>
+
+    <div class="controls" data-controls>
+      <p class="meta" aria-live="polite" data-progress>Step 1 of {STEP_COUNT}</p>
+      <div class="control-buttons">
+        <button type="button" class="control" data-prev>Previous</button>
+        <button type="button" class="control control-next" data-next>Next step</button>
+        <button type="button" class="control" data-all>Show all</button>
+      </div>
+    </div>
+
+    {runCases.map((c) => {
+      const totalChars = c.reads.reduce((sum, r) => sum + r.chars, 0);
+      const answerTurn = c.eval.steps;
+      return (
+        <section
+          class="case"
+          id={`case-${c.slug}`}
+          role="tabpanel"
+          aria-labelledby={`tab-${c.slug}`}
+          data-case={c.slug}
+        >
+          <h2 class="case-title">{c.label}</h2>
+          <ol class="steps">
+            <li class="step" data-step>
+              <p class="meta">Input</p>
+              <h3 class="step-title">The question</h3>
+              <blockquote class="question">{c.question}</blockquote>
+              <p>
+                The system prompt holds the base rules, the HC skill file, and a catalog with one line
+                for each of the {run.catalogSize} HCs. There are no embeddings and no retrieval step:
+                the model has to decide from the catalog which documents are worth reading.
+              </p>
+            </li>
+
+            <li class="step" data-step>
+              <p class="meta">LLM turn 1</p>
+              <h3 class="step-title">Route</h3>
+              {c.reads.length > 0 ? (
+                <>
+                  <p>It picked {c.reads.length === 1 ? 'one HC' : `${c.reads.length} HCs`} from the catalog:</p>
+                  <ul class="hc-list">
+                    {c.reads.map((r) => (
+                      <li>
+                        <span class="hc">#{r.hc}</span>
+                        {!c.requiredHcs.includes(r.hc) && <span class="meta"> extra, not required by the eval</span>}
+                        <span class="hc-def">{r.definition}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <>
+                  <p>
+                    No catalog line matches #{c.question.match(/#(\w+)/)?.[1]}, so it reads nothing. It
+                    picks close entries from the catalog to suggest instead:
+                  </p>
+                  <ul class="hc-list">
+                    {c.suggested?.map((s) => (
+                      <li>
+                        <span class="hc">#{s.hc}</span>
+                        <span class="hc-def">{s.definition}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </li>
+
+            <li class="step" data-step>
+              <p class="meta">Tool calls</p>
+              <h3 class="step-title">Read whole documents</h3>
+              {c.reads.length > 0 ? (
+                <>
+                  <ul class="calls">
+                    {c.reads.map((r) => (
+                      <li>
+                        <code>read_file("{r.hc}")</code>
+                        <span class="meta">ok, {fmt(r.chars)} chars</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p>
+                    {fmt(totalChars)} characters of full HC descriptions go into the next turn. The tool is
+                    sandboxed to the docs folder and only accepts names from the catalog.
+                  </p>
+                </>
+              ) : (
+                <p>
+                  No tool calls. With nothing to read, the model goes straight to <code>final_answer</code> in
+                  the same turn.
+                </p>
+              )}
+            </li>
+
+            <li class="step" data-step>
+              <p class="meta">LLM turn {answerTurn}</p>
+              <h3 class="step-title">Final answer</h3>
+              <dl class="fields">
+                <div><dt class="meta">status</dt><dd><code>{c.status}</code></dd></div>
+                <div><dt class="meta">source_label</dt><dd><code>{c.sourceLabel}</code></dd></div>
+                <div>
+                  <dt class="meta">HCs named</dt>
+                  <dd>{c.named.length > 0 ? c.named.map((n) => `#${n}`).join(', ') : 'none'}</dd>
+                </div>
+              </dl>
+              <div class="answer">
+                {c.answer.map((block) =>
+                  'p' in block ? (
+                    <p>{segments(block.p).map((s, i) => (i % 2 ? <strong>{s}</strong> : s))}</p>
+                  ) : (
+                    <ul>
+                      {block.ul.map((item) => (
+                        <li>{segments(item).map((s, i) => (i % 2 ? <strong>{s}</strong> : s))}</li>
+                      ))}
+                    </ul>
+                  )
+                )}
+              </div>
+              {c.reason && <p class="reason"><span class="meta">reason</span> {c.reason}</p>}
+            </li>
+
+            <li class="step" data-step>
+              <p class="meta">Code, not the model</p>
+              <h3 class="step-title">Checks</h3>
+              <ul class="checks">
+                <li>
+                  <code>check: {c.checks[0]}</code>
+                  <span>
+                    {c.named.length > 0
+                      ? 'Every HC the answer cites was actually read. If not, the agent gets one nudge to read it or drop it, and is marked partial if it still doesn’t.'
+                      : 'Nothing was cited, so there was nothing unread to flag.'}
+                  </span>
+                </li>
+                <li>
+                  <code>source_label: {c.sourceLabel}</code>
+                  <span>
+                    {c.reads.length > 0
+                      ? 'The answer rests on documents it read, so the HC-description label stands.'
+                      : 'No documents were read, so the answer can’t claim the HC descriptions as its source. The code would relabel it general if the model hadn’t.'}
+                  </span>
+                </li>
+              </ul>
+            </li>
+
+            <li class="step" data-step>
+              <p class="meta">Eval, case {c.id}</p>
+              <h3 class="step-title">What the eval measured</h3>
+              <dl class="fields fields-eval">
+                <div><dt class="meta">Expected</dt><dd><code>{c.expected}</code></dd></div>
+                <div>
+                  <dt class="meta">Status match</dt>
+                  <dd>{c.eval.statusOk ? 'Yes' : 'No'}</dd>
+                </div>
+                <div>
+                  <dt class="meta">Routing</dt>
+                  <dd>
+                    {c.eval.routing === null
+                      ? 'n/a, no HC required'
+                      : c.eval.routing
+                        ? `Yes, read ${c.requiredHcs.map((h) => `#${h}`).join(', ')}`
+                        : `Missed ${c.eval.missing.map((h) => `#${h}`).join(', ')}`}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="meta">Extra reads</dt>
+                  <dd>{c.eval.extra.length > 0 ? c.eval.extra.map((h) => `#${h}`).join(', ') : 'none'}</dd>
+                </div>
+                <div><dt class="meta">LLM turns</dt><dd>{c.eval.steps}</dd></div>
+                <div>
+                  <dt class="meta">Tokens in, out</dt>
+                  <dd>{fmt(c.eval.tokensIn)}, {fmt(c.eval.tokensOut)}</dd>
+                </div>
+                <div><dt class="meta">Latency</dt><dd>{c.eval.seconds} s</dd></div>
+              </dl>
+              <p>
+                Routing passes when every required HC was read. Extra reads aren’t penalized, but they
+                show up here because they cost tokens.
+              </p>
+            </li>
+          </ol>
+        </section>
+      );
+    })}
+
+    <section class="summary" aria-labelledby="summary-title">
+      <h2 id="summary-title" class="summary-title">Across the whole eval</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Set</th><th>Status match</th><th>Routing recall</th>
+              <th>Mean tokens</th><th>Mean turns</th><th>Mean latency</th>
+            </tr>
+          </thead>
+          <tbody>
+            {evalSummary.map((row) => (
+              <tr>
+                <td>{row.set} ({row.cases})</td><td>{row.status}</td><td>{row.routing}</td>
+                <td>{row.tokens}</td><td>{row.steps}</td><td>{row.latency}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p class="caveat">
+        The eval checks routing and status, not answer quality, since there is no judge yet. One
+        answers case (an off-topic registration question) sometimes asks to clarify instead of
+        declining. Broadening the rule to fix it broke another case, so it’s accepted as a known flake.
+      </p>
+    </section>
+  </article>
+</BaseLayout>
+
+<style>
+  .study {
+    max-width: var(--measure);
+    margin-inline: auto;
+    padding-block: var(--section-gap);
+  }
+  .back { margin-bottom: 2rem; }
+
+  .head { margin-bottom: 2rem; }
+  .title {
+    font-size: var(--fs-title);
+    margin-top: 0.5rem;
+  }
+  .intro {
+    margin-block: 0.9rem 0.6rem;
+    color: var(--muted);
+  }
+
+  code {
+    font-size: 0.875em;
+    background: var(--code-bg);
+    padding: 0.1em 0.35em;
+    border-radius: 4px;
+    overflow-wrap: anywhere;
+  }
+
+  /* Picker and controls only make sense once the script has run. */
+  .picker,
+  .controls { display: none; }
+  .study[data-enhanced] .picker,
+  .study[data-enhanced] .controls { display: flex; }
+
+  .picker {
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+
+  .tab {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+    padding: 0.75rem 0.9rem;
+    text-align: left;
+    border: 1px solid var(--hairline);
+    border-radius: 6px;
+    color: var(--muted);
+    transition: border-color 0.15s ease, color 0.15s ease;
+  }
+  .tab:hover { border-color: var(--faint); }
+  .tab[aria-selected='true'] {
+    border-color: var(--ink);
+    color: var(--ink);
+    box-shadow: inset 0 -2px 0 var(--accent);
+  }
+  .tab-label {
+    font-family: var(--font-serif);
+    font-size: var(--fs-h3);
+    color: var(--ink);
+  }
+  .tab-question {
+    font-size: 0.875rem;
+    line-height: 1.45;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .controls {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    margin-top: 1.25rem;
+    padding-block: 0.75rem;
+    background: var(--paper);
+    border-bottom: 1px solid var(--hairline);
+  }
+  .control-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .control {
+    font-size: 0.875rem;
+    padding: 0.35rem 0.8rem;
+    border: 1px solid var(--hairline);
+    border-radius: 6px;
+    color: var(--muted);
+    transition: border-color 0.15s ease, color 0.15s ease;
+  }
+  .control:hover:not(:disabled) { color: var(--accent); border-color: var(--accent-quiet); }
+  .control:disabled { opacity: 0.45; cursor: default; }
+  .control-next { color: var(--ink); border-color: var(--faint); }
+
+  .case { padding-top: 1.5rem; }
+  .case + .case { margin-top: var(--section-gap); }
+  .case-title { font-size: var(--fs-h2); }
+  .study[data-enhanced] .case { margin-top: 0; }
+  .study[data-enhanced] .case-title { display: none; }
+  .study[data-enhanced] .case:not([data-active]) { display: none; }
+  .study[data-enhanced] .step[data-pending] { display: none; }
+
+  .steps {
+    list-style: none;
+    padding: 0;
+    counter-reset: step;
+  }
+
+  .step {
+    counter-increment: step;
+    position: relative;
+    padding: 0.25rem 0 1.75rem 2.75rem;
+    border-left: 1px solid var(--hairline);
+    margin-left: 0.85rem;
+    line-height: 1.65;
+    scroll-margin-top: 5rem; /* clear the sticky controls */
+  }
+  .step:last-child { padding-bottom: 0.25rem; }
+  .step::before {
+    content: counter(step);
+    position: absolute;
+    left: -0.85rem;
+    top: 0.1rem;
+    width: 1.7rem;
+    height: 1.7rem;
+    display: grid;
+    place-items: center;
+    font-size: var(--fs-meta);
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+    background: var(--paper);
+    border: 1px solid var(--hairline);
+    border-radius: 50%;
+  }
+  .step[data-current]::before {
+    color: var(--ink);
+    border-color: var(--accent);
+  }
+  .step > * + * { margin-top: 0.75rem; }
+  .step > .step-title { margin-top: 0.2rem; font-size: var(--fs-h3); }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .study[data-enhanced] .step[data-current] { animation: reveal 0.3s ease; }
+  }
+  @keyframes reveal {
+    from { opacity: 0; transform: translateY(4px); }
+  }
+
+  .question {
+    border-left: 2px solid var(--accent);
+    padding-left: 1rem;
+    font-family: var(--font-serif);
+    font-size: 1.1rem;
+    line-height: 1.5;
+  }
+
+  .hc-list,
+  .calls,
+  .checks {
+    list-style: none;
+    padding: 0;
+  }
+  .hc-list li + li,
+  .checks li + li { margin-top: 0.7rem; }
+  .hc { font-weight: 500; }
+  .hc-def {
+    display: block;
+    color: var(--muted);
+    font-size: 0.9375rem;
+  }
+
+  .calls li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+  }
+  .calls li + li { margin-top: 0.4rem; }
+
+  .checks li {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    align-items: flex-start;
+  }
+  .checks span { color: var(--muted); font-size: 0.9375rem; }
+
+  .fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    gap: 0.75rem 1.25rem;
+  }
+  .fields dd { margin: 0.1rem 0 0; overflow-wrap: anywhere; }
+
+  .answer {
+    padding: 0.9rem 1rem;
+    border: 1px solid var(--hairline);
+    border-radius: 6px;
+    font-size: 0.9375rem;
+  }
+  .answer > * + * { margin-top: 0.7rem; }
+  .answer ul { padding-left: 1.2rem; }
+  .answer strong { font-weight: 600; }
+  .reason { color: var(--muted); font-size: 0.9375rem; }
+
+  .summary {
+    margin-top: var(--section-gap);
+    padding-top: var(--section-gap);
+    border-top: 1px solid var(--hairline);
+  }
+  .summary-title { font-size: var(--fs-h2); margin-bottom: 1rem; }
+  .table-wrap { overflow-x: auto; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9375rem;
+    font-variant-numeric: tabular-nums;
+  }
+  th {
+    text-align: left;
+    font-size: var(--fs-meta);
+    font-weight: 500;
+    color: var(--faint);
+  }
+  th, td {
+    padding: 0.5rem 0.75rem 0.5rem 0;
+    border-bottom: 1px solid var(--hairline);
+    white-space: nowrap;
+  }
+  .caveat {
+    margin-top: 1rem;
+    color: var(--muted);
+    font-size: 0.9375rem;
+  }
+
+  @media (min-width: 640px) {
+    .picker { flex-direction: row; }
+    .tab { flex: 1; }
+  }
+</style>
+
+<script>
+  // Without this script every case and step renders in full. With it, one case shows at a
+  // time (picked by tab or #compare | #suggest | #clarify) and its steps reveal one by one.
+  const study = document.querySelector<HTMLElement>('[data-study]');
+  if (study) {
+    const tabs = [...study.querySelectorAll<HTMLButtonElement>('[data-tab]')];
+    const cases = [...study.querySelectorAll<HTMLElement>('[data-case]')];
+    const progress = study.querySelector<HTMLElement>('[data-progress]')!;
+    const prev = study.querySelector<HTMLButtonElement>('[data-prev]')!;
+    const next = study.querySelector<HTMLButtonElement>('[data-next]')!;
+    const all = study.querySelector<HTMLButtonElement>('[data-all]')!;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // Current step per case, so switching tabs and back keeps your place.
+    const position = new Map(cases.map((c) => [c.dataset.case!, 0]));
+    let active = cases[0].dataset.case!;
+
+    const stepsOf = (slug: string) =>
+      [...study.querySelectorAll<HTMLElement>(`[data-case="${slug}"] [data-step]`)];
+
+    const render = (scroll = false) => {
+      const steps = stepsOf(active);
+      const at = position.get(active)!;
+      steps.forEach((step, i) => {
+        step.toggleAttribute('data-pending', i > at);
+        step.toggleAttribute('data-current', i === at);
+      });
+      progress.textContent = `Step ${at + 1} of ${steps.length}`;
+      prev.disabled = at === 0;
+      next.disabled = at === steps.length - 1;
+      all.disabled = at === steps.length - 1;
+      if (scroll) {
+        steps[at].scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'nearest' });
+      }
+    };
+
+    const select = (slug: string, focus = false) => {
+      if (!position.has(slug)) return;
+      active = slug;
+      tabs.forEach((tab) => {
+        const on = tab.dataset.tab === slug;
+        tab.setAttribute('aria-selected', String(on));
+        tab.tabIndex = on ? 0 : -1;
+        if (on && focus) tab.focus();
+      });
+      cases.forEach((c) => c.toggleAttribute('data-active', c.dataset.case === slug));
+      render();
+    };
+
+    const move = (delta: number) => {
+      const steps = stepsOf(active);
+      const at = Math.min(steps.length - 1, Math.max(0, position.get(active)! + delta));
+      position.set(active, at);
+      render(true);
+    };
+
+    tabs.forEach((tab, i) => {
+      tab.addEventListener('click', () => {
+        select(tab.dataset.tab!);
+        history.replaceState(null, '', `#${tab.dataset.tab}`);
+      });
+      tab.addEventListener('keydown', (e) => {
+        const offset = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+        if (!offset) return;
+        e.preventDefault();
+        const target = tabs[(i + offset + tabs.length) % tabs.length];
+        select(target.dataset.tab!, true);
+        history.replaceState(null, '', `#${target.dataset.tab}`);
+      });
+    });
+    prev.addEventListener('click', () => move(-1));
+    next.addEventListener('click', () => move(1));
+    all.addEventListener('click', () => {
+      position.set(active, stepsOf(active).length - 1);
+      render();
+    });
+
+    study.setAttribute('data-enhanced', '');
+    select(location.hash.slice(1) || active);
+    window.addEventListener('hashchange', () => select(location.hash.slice(1)));
+  }
+</script>

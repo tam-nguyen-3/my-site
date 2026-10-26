@@ -15,3 +15,5 @@ Minerva HC Agent answers questions about Minerva's Habits of Mind and Foundation
 The corpus is small (76 docs of roughly 3k tokens each), so most questions are really a routing problem: which HC is this about? Instead of chunking and vector search, the agent gets a one-line-per-HC catalog in its system prompt, reads the whole docs it picks through a sandboxed `read_file` tool, and finishes with a structured answer that lists its cited HCs. The code then checks that every cited HC was actually read.
 
 There is no vector database or agent framework, just a plain Python loop over the OpenAI Responses API. Domain knowledge lives in a skill file, so new domains can be added as new skill folders. The agent runs from a CLI or as a Slack bot that replies in threads, and an eval harness tracks routing recall, status match, tokens, and latency across dev and holdout question sets.
+
+[Step through a recorded run](/projects/minerva-hc) to see how it routes three sample questions, what it reads, and what the eval measured.
