@@ -1,0 +1,201 @@
+---
+import { getEntry } from 'astro:content';
+import type { ComponentProps } from 'astro/types';
+import BenchmarkTable from '../../components/BenchmarkTable.astro';
+import GrammerliPlayground from '../../components/GrammerliPlayground.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+const entry = await getEntry('projects', 'grammerli');
+if (!entry) throw new Error('Missing Grammerli project entry');
+
+const { data: project } = entry;
+const repo = project.links[0].href;
+const conll: ComponentProps<typeof BenchmarkTable>['rows'] = [
+  { engine: 'GECToR', settings: 'RoBERTa base · CPU · 0.3 / 0.6', scores: ['0.7376', '0.4056', '0.6338', '43 ms', '67 ms'], highlights: [0, 2] },
+  { engine: 'Qwen 2.5 7B', settings: 'Ollama · proofreading prompt', scores: ['0.5757', '0.5377', '0.5677', '1,391 ms', '2,634 ms'], highlights: [1] },
+  { engine: 'LanguageTool', settings: '6.8 · first replacement', scores: ['0.5686', '0.1035', '0.2994', '7 ms', '11 ms'], highlights: [3, 4] },
+];
+const bea: typeof conll = [
+  { engine: 'LanguageTool', settings: '6.8 · first replacement', scores: ['0.46', '0.13', '0.30', '8 ms', '14 ms'] },
+  { engine: 'GECToR', settings: 'RoBERTa base · CPU · 0.3 / 0.7', scores: ['0.65', '0.31', '0.53', '24 ms', '68 ms'] },
+  { engine: 'GECToR', settings: 'RoBERTa base · CPU · 0.3 / 0.6', scores: ['0.63', '0.37', '0.55', '23 ms', '67 ms'], highlights: [2] },
+  { engine: 'LanguageTool → GECToR', settings: 'CPU · 0.3 / 0.7', scores: ['0.57', '0.38', '0.52', '44 ms', '83 ms'] },
+  { engine: 'GRMR-V3-G4B Q8', settings: 'Ollama', scores: ['0.47', '0.34', '0.43', '817 ms', '2,032 ms'] },
+  { engine: 'Qwen 2.5 7B', settings: 'Ollama · proofreading prompt', scores: ['0.38', '0.43', '0.39', '932 ms', '2,130 ms'] },
+];
+const flows = [
+  {
+    title: 'Chrome extension',
+    steps: ['Page editor', 'Content script', 'Service worker', 'Local FastAPI', 'Grammar engine'],
+    description: 'The editor adapter reads text from the active field. GECToR or LanguageTool checks grammar, and Ollama rewrites selected text for clarity. The editor shows the returned edits for review. Processing stays on the writer’s computer.',
+  },
+  {
+    title: 'Portfolio playground',
+    steps: ['Portfolio text box', 'Hosted quick-check API', 'Grammar engine', 'Suggestions'],
+    description: 'The public playground sends text to the demo service when the visitor clicks Check text. The API returns replacement options and their positions, so the page can apply each edit where it belongs.',
+  },
+];
+---
+
+<BaseLayout title="Grammerli" description={project.brief}>
+  <article class="case-study">
+    <a class="action back" href="/projects"><span aria-hidden="true">←</span> Projects</a>
+    <header>
+      <h1>{project.title}</h1>
+      <p class="intro">{project.brief}</p>
+      <a class="link source" href={repo}>Source on GitHub <span aria-hidden="true">↗</span></a>
+    </header>
+
+    <GrammerliPlayground />
+
+    <section class="chapter" aria-labelledby="benchmark-title">
+      <h2 class="section-title" id="benchmark-title">Benchmarks</h2>
+      <p>
+        On CoNLL-2014, GECToR had the highest F<sub>0.5</sub>. Qwen found more of the reference edits,
+        and LanguageTool finished fastest.
+      </p>
+      <BenchmarkTable caption="CoNLL-2014 test set · 1,312 sentences" rows={conll} />
+      <p class="meta benchmark-note">
+        The official M² scorer compared proposed edits to human corrections. F<sub>0.5</sub> gives
+        precision more weight than recall. Latency is local processing time per sentence after warm-up.
+        The p95 is the time within which 95% of checks finished. The benchmark measures proofreading.
+      </p>
+
+      <details>
+        <summary>BEA-2019 development sample</summary>
+        <div class="details-content">
+          <p>
+            I tested 300 sentences with ERRANT. Running LanguageTool before GECToR raised recall from
+            0.31 to 0.38 and lowered precision from 0.65 to 0.57 at the same thresholds.
+          </p>
+          <BenchmarkTable caption="BEA-2019 development set · 300 sentences" rows={bea} />
+          <p class="meta benchmark-note">
+            The sample used seed 0, with latency measured on a MacBook Air M5. GECToR was trained on
+            W&amp;I+LOCNESS, the corpus used for this development set. GECToR settings show the
+            keep-confidence and minimum error probability thresholds.
+          </p>
+        </div>
+      </details>
+
+      <a class="link source" href={`${repo}#explore-the-benchmarks`}>Benchmark methods and reproduction steps <span aria-hidden="true">↗</span></a>
+    </section>
+
+    <section class="chapter" aria-labelledby="architecture-title">
+      <h2 class="section-title" id="architecture-title">Architecture</h2>
+      <div class="paths">
+        {flows.map(({ title, steps, description }) => (
+          <div class="path">
+            <h3>{title}</h3>
+            <ol class="flow" aria-label={`${title} request flow`}>
+              {steps.map((step, i) => (
+                <li>
+                  <span class="flow-step">{step}</span>
+                  {i < steps.length - 1 && <span class="flow-arrow" aria-hidden="true">→</span>}
+                </li>
+              ))}
+            </ol>
+            <p>{description}</p>
+          </div>
+        ))}
+      </div>
+    </section>
+  </article>
+</BaseLayout>
+
+<style>
+  .case-study {
+    max-width: var(--measure);
+    min-width: 0;
+    margin-inline: auto;
+    padding-block: var(--section-gap);
+  }
+
+  .back { margin-bottom: var(--stack); }
+  header { margin-bottom: var(--section-gap); }
+  h1 { font-size: var(--fs-display); }
+  .intro {
+    max-width: 52ch;
+    margin-block: var(--stack) calc(var(--stack) / 2);
+    color: var(--muted);
+  }
+  .source { font-size: var(--fs-meta); }
+
+  .chapter {
+    margin-top: var(--section-gap);
+    padding-top: var(--section-gap);
+    border-top: 1px solid var(--hairline);
+  }
+
+  .chapter > p, .details-content > p {
+    margin-bottom: var(--stack);
+    color: var(--muted);
+  }
+
+  .chapter .benchmark-note {
+    margin-block: calc(var(--stack) / 2) var(--stack);
+  }
+
+  details {
+    margin-block: var(--stack);
+    border-block: 1px solid var(--hairline);
+  }
+  summary {
+    padding-block: calc(var(--stack) / 2);
+    cursor: pointer;
+    font-weight: 500;
+  }
+  summary:hover { text-decoration: underline; text-decoration-color: var(--accent); }
+  summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .details-content { padding-block: calc(var(--stack) / 2); }
+
+  .paths {
+    display: grid;
+    gap: var(--stack);
+  }
+  .path {
+    padding: var(--stack);
+    border: 1px solid var(--hairline);
+    border-radius: 6px;
+  }
+  .path h3 { font-size: var(--fs-h3); }
+  .path p {
+    margin-top: calc(var(--stack) / 2);
+    color: var(--muted);
+  }
+  .flow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--stack) / 4) calc(var(--stack) / 2);
+    margin-top: calc(var(--stack) / 2);
+    padding: 0;
+    list-style: none;
+    font-size: var(--fs-meta);
+    font-weight: 500;
+  }
+  .flow li {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--stack) / 2);
+  }
+  .flow-step {
+    padding: calc(var(--stack) / 4) calc(var(--stack) / 2);
+    border-radius: 4px;
+    background: var(--code-bg);
+  }
+  .flow-arrow { color: var(--accent); }
+
+  @media (max-width: 30rem) {
+    .flow { flex-direction: column; }
+    .flow li {
+      display: grid;
+      gap: calc(var(--stack) / 4);
+    }
+    .flow-arrow {
+      justify-self: center;
+      transform: rotate(90deg);
+    }
+  }
+</style>

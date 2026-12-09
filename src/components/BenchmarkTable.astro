@@ -1,0 +1,104 @@
+---
+interface Props {
+  caption: string;
+  rows: {
+    engine: string;
+    settings: string;
+    scores: [string, string, string, string, string];
+    highlights?: number[];
+  }[];
+}
+
+const { caption, rows } = Astro.props;
+---
+
+<div class="table-wrap" role="region" aria-label={caption} tabindex="0">
+  <table>
+    <caption>{caption}</caption>
+    <thead>
+      <tr>
+        <th scope="col">Engine</th>
+        <th scope="col">Precision</th>
+        <th scope="col">Recall</th>
+        <th scope="col">F<sub>0.5</sub></th>
+        <th scope="col">Median</th>
+        <th scope="col">p95</th>
+      </tr>
+    </thead>
+    <tbody>
+      {rows.map(({ engine, settings, scores, highlights }) => (
+        <tr>
+          <th scope="row">
+            {engine}
+            <span class="meta settings">{settings}</span>
+          </th>
+          {scores.map((score, i) => (
+            <td>{highlights?.includes(i) ? <strong>{score}</strong> : score}</td>
+          ))}
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+<p class="meta scroll-note">Scroll to see all columns.</p>
+
+<style>
+  .table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .table-wrap:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+
+  table {
+    width: 100%;
+    min-width: 31rem;
+    border-collapse: collapse;
+    font-size: var(--fs-meta);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.35;
+  }
+
+  caption {
+    padding-bottom: calc(var(--stack) / 2);
+    text-align: start;
+    font-weight: 600;
+  }
+
+  th, td {
+    padding: calc(var(--stack) / 1.6) calc(var(--stack) / 2);
+    border-bottom: 1px solid var(--hairline);
+    text-align: end;
+    white-space: nowrap;
+  }
+
+  thead th {
+    background: var(--code-bg);
+    color: var(--muted);
+    font-weight: 500;
+  }
+
+  th:first-child {
+    min-width: 10rem;
+    text-align: start;
+    white-space: normal;
+  }
+
+  .settings {
+    display: block;
+    margin-top: calc(var(--stack) / 5);
+  }
+
+  td strong { font-weight: 700; }
+
+  .scroll-note { display: none; }
+  @media (max-width: 35rem) {
+    .scroll-note {
+      display: block;
+      margin-top: calc(var(--stack) / 4);
+    }
+  }
+</style>

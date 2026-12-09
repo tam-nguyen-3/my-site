@@ -1,0 +1,295 @@
+---
+const example = 'She go to the library every Saturday. Yesterday, she buyed two books.';
+const limit = 800;
+const isDev = import.meta.env.DEV;
+const endpoint = isDev ? '/api/grammerli/check' : import.meta.env.PUBLIC_GRAMMERLI_API_URL?.trim();
+const engine = isDev ? 'GECToR' : import.meta.env.PUBLIC_GRAMMERLI_ENGINE?.trim();
+---
+
+<section class="playground" aria-labelledby="playground-title">
+  <h2 class="section-title" id="playground-title">Try Grammerli</h2>
+  <form data-grammerli-endpoint={endpoint ?? ''}>
+    <label for="grammerli-text">Text to check</label>
+    <textarea
+      id="grammerli-text"
+      rows="4"
+      maxlength={limit}
+      spellcheck="false"
+      aria-describedby="grammerli-note"
+    >{example}</textarea>
+    <div class="controls">
+      <button class="check" type="submit" disabled>Check text</button>
+      {endpoint && engine && <span class="meta">Powered by {engine}</span>}
+    </div>
+    <p class="meta" id="grammerli-note">
+      {isDev
+        ? `Up to ${limit} characters. Checks use the local Grammerli service.`
+        : endpoint
+          ? `Up to ${limit} characters. Your text is sent to the demo service when you click Check text.`
+          : 'The public playground is awaiting a hosted grammar service.'}
+    </p>
+    <noscript><p class="meta">Enable JavaScript to check your text.</p></noscript>
+    <p class="status" role="status" data-status></p>
+    <ul class="suggestions" role="list" aria-label="Grammar suggestions" data-suggestions></ul>
+
+    <template data-suggestion>
+      <li class="suggestion">
+        <div>
+          <p class="original" data-original></p>
+          <p class="meta" data-message hidden></p>
+        </div>
+        <div class="replacements" data-replacements></div>
+      </li>
+    </template>
+    <template data-replacement>
+      <button class="link replacement" type="button"></button>
+    </template>
+  </form>
+</section>
+
+<script>
+  interface Issue {
+    start: number;
+    end: number;
+    original: string;
+    message: string;
+    replacements: string[];
+  }
+
+  const form = document.querySelector<HTMLFormElement>('[data-grammerli-endpoint]');
+  const endpoint = form?.dataset.grammerliEndpoint;
+  if (form && endpoint) setupPlayground(form, endpoint);
+
+  function readIssues(data: unknown, text: string): Issue[] {
+    if (!data || typeof data !== 'object' || !('issues' in data) || !Array.isArray(data.issues)) {
+      throw new Error('Invalid grammar check response');
+    }
+    return data.issues.map((value: unknown) => {
+      if (!value || typeof value !== 'object') throw new Error('Invalid grammar suggestion');
+
+      const { start, end, original, message, replacements } = value as Partial<Issue>;
+      if (
+        typeof start !== 'number' || !Number.isInteger(start) || start < 0 ||
+        typeof end !== 'number' || !Number.isInteger(end) || end < start || end > text.length ||
+        typeof original !== 'string' || text.slice(start, end) !== original ||
+        typeof message !== 'string' ||
+        !Array.isArray(replacements) || !replacements.every((item) => typeof item === 'string')
+      ) {
+        throw new Error('Invalid grammar suggestion');
+      }
+      return { start, end, original, message, replacements };
+    });
+  }
+
+  function setupPlayground(form: HTMLFormElement, endpoint: string) {
+    const editor = form.querySelector('textarea')!;
+    const check = form.querySelector<HTMLButtonElement>('.check')!;
+    const status = form.querySelector<HTMLElement>('[data-status]')!;
+    const list = form.querySelector<HTMLElement>('[data-suggestions]')!;
+    const itemTemplate = form.querySelector<HTMLTemplateElement>('[data-suggestion]')!;
+    const buttonTemplate = form.querySelector<HTMLTemplateElement>('[data-replacement]')!;
+    let issues: Issue[] = [];
+    let pending: AbortController | undefined;
+
+    const updateCheck = () => {
+      check.disabled = !editor.value.trim();
+      if (pending) check.setAttribute('aria-disabled', 'true');
+      else check.removeAttribute('aria-disabled');
+    };
+
+    const render = () => {
+      const items = issues.map((issue) => {
+        const item = itemTemplate.content.firstElementChild!.cloneNode(true) as HTMLElement;
+        item.querySelector('[data-original]')!.textContent = issue.original ? `“${issue.original}”` : 'Insertion';
+        if (issue.message && issue.message !== 'Suggested grammar correction.') {
+          const message = item.querySelector<HTMLElement>('[data-message]')!;
+          message.textContent = issue.message;
+          message.hidden = false;
+        }
+        const replacements = item.querySelector('[data-replacements]')!;
+        for (const replacement of issue.replacements.slice(0, 3)) {
+          const button = buttonTemplate.content.firstElementChild!.cloneNode(true) as HTMLButtonElement;
+          button.textContent = replacement ? `Apply “${replacement.trim() || replacement}”` : 'Remove';
+          button.addEventListener('click', () => apply(issue, replacement));
+          replacements.append(button);
+        }
+        return item;
+      });
+      list.replaceChildren(...items);
+    };
+
+    const apply = (issue: Issue, replacement: string) => {
+      if (editor.value.slice(issue.start, issue.end) !== issue.original) {
+        reset();
+        return;
+      }
+      editor.setRangeText(replacement, issue.start, issue.end, 'end');
+      const shift = replacement.length - (issue.end - issue.start);
+      // API ranges and textarea offsets both use UTF-16 units.
+      issues = issues.flatMap((other) => {
+        if (other === issue) return [];
+        if (other.end <= issue.start && other.start < issue.start) return [other];
+        if (other.start >= issue.end && other.start > issue.start) {
+          return [{ ...other, start: other.start + shift, end: other.end + shift }];
+        }
+        return [];
+      });
+      status.textContent = issues.length
+        ? `Edit applied. ${issues.length} remaining.`
+        : 'Edit applied.';
+      render();
+      editor.focus();
+      updateCheck();
+    };
+
+    const reset = () => {
+      pending?.abort();
+      pending = undefined;
+      issues = [];
+      status.textContent = '';
+      render();
+      updateCheck();
+    };
+
+    editor.addEventListener('input', reset);
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const text = editor.value;
+      if (pending || !text.trim()) return;
+
+      const request = new AbortController();
+      pending = request;
+      issues = [];
+      render();
+      updateCheck();
+      status.textContent = 'Checking text…';
+
+      const waiting = window.setTimeout(() => {
+        if (pending === request) status.textContent = 'Still checking. The service may be starting.';
+      }, 6_000);
+      const timeout = window.setTimeout(() => request.abort(), 30_000);
+      try {
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text }),
+          signal: request.signal,
+          credentials: 'omit',
+          cache: 'no-store',
+        });
+        if (!response.ok) throw new Error('Grammar check failed');
+        const results = readIssues(await response.json(), text);
+        if (pending !== request || editor.value !== text) return;
+
+        issues = results;
+        status.textContent = issues.length
+          ? `${issues.length} ${issues.length === 1 ? 'suggestion' : 'suggestions'}`
+          : 'No suggestions found.';
+        render();
+      } catch {
+        if (pending === request) {
+          status.textContent = 'The grammar service is unavailable right now. Try again shortly.';
+        }
+      } finally {
+        window.clearTimeout(waiting);
+        window.clearTimeout(timeout);
+        if (pending === request) {
+          pending = undefined;
+          updateCheck();
+        }
+      }
+    });
+
+    updateCheck();
+  }
+</script>
+
+<style>
+  .playground { scroll-margin-block-start: var(--stack); }
+  .section-title { margin-bottom: var(--stack); }
+
+  form {
+    padding: var(--gutter);
+    border: 1px solid var(--hairline);
+    border-radius: 6px;
+    background: var(--code-bg);
+  }
+
+  label {
+    display: block;
+    margin-bottom: calc(var(--stack) / 2);
+    font-weight: 500;
+    font-size: var(--fs-meta);
+  }
+
+  textarea {
+    display: block;
+    width: 100%;
+    padding: var(--stack);
+    border: 1px solid var(--hairline);
+    border-radius: 4px;
+    background: var(--paper);
+    color: var(--ink);
+    font: inherit;
+    resize: vertical;
+  }
+
+  textarea:hover { border-color: var(--faint); }
+  textarea:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--stack);
+    margin-block: var(--stack) calc(var(--stack) / 2);
+  }
+
+  .check {
+    padding: calc(var(--stack) / 3) var(--stack);
+    border-radius: 4px;
+    background: var(--ink);
+    color: var(--paper);
+    font-size: var(--fs-meta);
+    font-weight: 500;
+  }
+
+  .check:hover:not(:disabled, [aria-disabled='true']) { box-shadow: inset 0 -2px var(--accent); }
+  .check:disabled, .check[aria-disabled='true'] {
+    background: var(--hairline);
+    color: var(--muted);
+    cursor: default;
+  }
+
+  .status:not(:empty) { margin-top: var(--stack); }
+  .suggestions:empty { display: none; }
+  .suggestions {
+    padding: 0;
+    list-style: none;
+  }
+  .suggestion {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: calc(var(--stack) / 2) var(--stack);
+    padding-block: calc(var(--stack) / 2);
+    border-top: 1px solid var(--hairline);
+    overflow-wrap: anywhere;
+  }
+  .original { font-weight: 500; }
+  .replacements {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--stack) / 4) calc(var(--stack) / 2);
+  }
+  .replacement {
+    padding: 0;
+    text-align: start;
+    white-space: pre-wrap;
+    font-size: var(--fs-meta);
+  }
+</style>

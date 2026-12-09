@@ -20,6 +20,7 @@ const projects = defineCollection({
     brief: z.string(),
     order: z.number().int().positive(),
     tags: z.array(z.string()).min(1),
+    caseStudy: z.string().regex(/^\/projects\/[a-z0-9-]+$/).optional(),
     image: image().optional(),
     imageAlt: z.string().optional(),
     links: z.array(z.object({

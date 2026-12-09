@@ -10,4 +10,14 @@ export default defineConfig({
   // Required for correct RSS feed and sitemap URLs.
   site: 'https://tam-nguyen.com',
   integrations: [mdx(), sitemap()],
+  vite: {
+    server: {
+      proxy: {
+        '^/api/grammerli/check$': {
+          target: 'http://127.0.0.1:8000',
+          rewrite: () => '/check/quick',
+        },
+      },
+    },
+  },
 });

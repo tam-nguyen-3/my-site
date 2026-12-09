@@ -67,4 +67,11 @@ const isActive = (href: string) =>
     color: var(--ink);
     border-bottom-color: var(--accent);
   }
+
+  @media (max-width: 24rem) {
+    .bar {
+      flex-wrap: wrap;
+      row-gap: calc(var(--stack) / 2);
+    }
+  }
 </style>

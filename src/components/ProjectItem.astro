@@ -6,13 +6,14 @@ interface Props {
 }
 
 const { project } = Astro.props;
+const { caseStudy } = project.data;
 ---
 
 <a
   class="project linked"
-  href={`/projects#${project.id}`}
-  aria-haspopup="dialog"
-  data-project-trigger={project.id}
+  href={caseStudy ?? `/projects#${project.id}`}
+  aria-haspopup={caseStudy ? undefined : 'dialog'}
+  data-project-trigger={caseStudy ? undefined : project.id}
 >
   <div class="head">
     <h3 class="title">{project.data.title}</h3>

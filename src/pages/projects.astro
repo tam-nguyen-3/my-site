@@ -30,13 +30,21 @@ const projects = (await getCollection('projects')).sort(
             <p class="card-brief">{project.data.brief}</p>
             <p class="meta tags">{project.data.tags.join(', ')}</p>
           </div>
-          <button
-            class="card-open"
-            type="button"
-            aria-label={`Read details about ${project.data.title}`}
-            aria-haspopup="dialog"
-            data-project-trigger={project.id}
-          ></button>
+          {project.data.caseStudy ? (
+            <a
+              class="card-open"
+              href={project.data.caseStudy}
+              aria-label={`Explore ${project.data.title}`}
+            ></a>
+          ) : (
+            <button
+              class="card-open"
+              type="button"
+              aria-label={`Read details about ${project.data.title}`}
+              aria-haspopup="dialog"
+              data-project-trigger={project.id}
+            ></button>
+          )}
           <div class="card-links" aria-label={`${project.data.title} links`}>
             {project.data.links.map((link) => (
               <a href={link.href} target="_blank" rel="noopener noreferrer" class="link">
